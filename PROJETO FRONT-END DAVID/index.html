@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Runner Dash Ultimate</title>
+
+<style>
+
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+    font-family:Arial, Helvetica, sans-serif;
+}
+
+body{
+    overflow:hidden;
+    background:black;
+}
+
+canvas{
+    display:block;
+}
+
+#menu,
+#gameOver,
+#shop{
+
+    position:absolute;
+    width:100%;
+    height:100%;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    background:rgba(0,0,0,.75);
+    color:white;
+    z-index:10;
+}
+
+#gameOver,
+#shop{
+    display:none;
+}
+
+h1{
+    font-size:60px;
+    margin-bottom:20px;
+}
+
+button{
+
+    padding:15px 30px;
+    margin:10px;
+    border:none;
+    border-radius:10px;
+    background:#ff9800;
+    color:white;
+    font-size:20px;
+    cursor:pointer;
+}
+
+button:hover{
+    transform:scale(1.05);
+}
+
+.info{
+
+    position:absolute;
+    top:20px;
+    left:20px;
+    color:white;
+    font-size:24px;
+    z-index:5;
+    text-shadow:2px 2px 5px black;
+}
+
+.skinContainer{
+    display:flex;
+    gap:20px;
+    flex-wrap:wrap;
+    justify-content:center;
+}
+
+.skin{
+
+    width:120px;
+    height:120px;
+    border-radius:15px;
+    border:4px solid white;
+    cursor:pointer;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    font-size:22px;
+    font-weight:bold;
+    color:white;
+}
+
+</style>
+</head>
+<body>
+
+<div id="menu">
+
+    <h1>sabor subway surf !</h1>
+
+    <h3 style="margin-bottom:10px;">Dificuldade</h3>
+
+    <select id="difficulty" style="padding:10px;font-size:18px;border-radius:8px;">
+
+        <option value="easy">Easy</option>
+        <option value="medium" selected>Medium</option>
+        <option value="hard">Hard</option>
+
+    </select>
+
+    <button onclick="startGame()">Jogar</button>
+
+    <button onclick="openShop()">Loja</button>
+
+</div>
+
+<div id="shop">
+
+    <h1>LOJA</h1>
+
+    <p id="shopCoins" style="font-size:28px;margin-bottom:20px;"></p>
+
+    <div class="skinContainer">
+
+        <div class="skin"
+             style="background:red"
+             onclick="buySkin('red',0)">
+             FREE
+        </div>
+
+        <div class="skin"
+             style="background:blue"
+             onclick="buySkin('blue',20)">
+             20
+        </div>
+
+        <div class="skin"
+             style="background:green"
+             onclick="buySkin('green',40)">
+             40
+        </div>
+
+        <div class="skin"
+             style="background:gold;color:black"
+             onclick="buySkin('gold',70)">
+             70
+        </div>
+
+    </div>
+
+    <button onclick="closeShop()">Voltar</button>
+
+</div>
+
+<div id="gameOver">
+
+    <h1>GAME OVER</h1>
+
+    <p id="finalScore" style="margin:20px;font-size:28px;"></p>
+
+    <button onclick="location.reload()">Reiniciar</button>
+
+</div>
+
+<div class="info">
+
+    <div>Pontos: <span id="score">0</span></div>
+
+    <div>Moedas: <span id="coins">0</span></div>
+
+    <div>Recorde: <span id="highScore">0</span></div>
+
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let ground;
+
+let gameRunning = false;
+
+let difficulty = "medium";
+
+let score = 0;
+
+let speed = 8;
+
+let lanes = [];
+
+let particles = [];
+
+let obstacles = [];
+
+let coins = [];
+
+let obstacleInterval;
+let coinInterval;
+let speedInterval;
+
+let coinCount = parseInt(localStorage.getItem("coins")) || 0;
+
+let highScore = parseInt(localStorage.getItem("highScore")) || 0;
+
+let unlockedSkins =
+    JSON.parse(localStorage.getItem("skins")) || ["red"];
+
+let selectedSkin =
+    localStorage.getItem("skin") || "red";
+
+const player = {
+
+    x:0,
+    y:0,
+    width:70,
+    height:90,
+    velocityY:0,
+    gravity:0.9,
+    jumpPower:-22,
+    grounded:false,
+    lane:1,
+    color:selectedSkin
+};
+
+function updateLanes(){
+
+    lanes = [
+
+        canvas.width/2 - 150,
+        canvas.width/2,
+        canvas.width/2 + 150
+
+    ];
+}
+
+function resize(){
+
+    canvas.width = innerWidth;
+    canvas.height = innerHeight;
+
+    ground = canvas.height - 150;
+
+    updateLanes();
+
+    player.y = ground - player.height;
+}
+
+resize();
+
+window.addEventListener("resize", resize);
+
+player.x = lanes[1];
+
+function createBackgroundParticles(){
+
+    particles = [];
+
+    for(let i=0;i<80;i++){
+
+        particles.push({
+
+            x: Math.random()*canvas.width,
+            y: Math.random()*canvas.height,
+            size: Math.random()*5+2,
+            speed: Math.random()*2+1
+        });
+    }
+}
+
+function drawEasyBackground(){
+
+    let gradient = ctx.createLinearGradient(0,0,0,canvas.height);
+
+    gradient.addColorStop(0,"#56ab2f");
+    gradient.addColorStop(1,"#a8e063");
+
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    particles.forEach(p=>{
+
+        ctx.fillStyle = "rgba(255,255,255,0.5)";
+
+        ctx.beginPath();
+
+        ctx.arc(p.x,p.y,p.size*2,0,Math.PI*2);
+
+        ctx.fill();
+
+        p.y += p.speed*0.3;
+
+        if(p.y > canvas.height){
+
+            p.y = -20;
+            p.x = Math.random()*canvas.width;
+        }
+    });
+}
+
+function drawMediumBackground(){
+
+    let gradient = ctx.createLinearGradient(0,0,0,canvas.height);
+
+    gradient.addColorStop(0,"#141E30");
+    gradient.addColorStop(1,"#243B55");
+
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    particles.forEach(p=>{
+
+        ctx.fillStyle = "#00e5ff";
+
+        ctx.beginPath();
+
+        ctx.arc(p.x,p.y,p.size,0,Math.PI*2);
+
+        ctx.fill();
+
+        p.y += p.speed;
+
+        if(p.y > canvas.height){
+
+            p.y = -10;
+            p.x = Math.random()*canvas.width;
+        }
+    });
+}
+
+function drawHardBackground(){
+
+    let gradient = ctx.createLinearGradient(0,0,0,canvas.height);
+
+    gradient.addColorStop(0,"#200122");
+    gradient.addColorStop(1,"#ff512f");
+
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    particles.forEach(p=>{
+
+        ctx.fillStyle =
+        `rgba(255, ${Math.random()*150}, 0, 0.8)`;
+
+        ctx.beginPath();
+
+        ctx.arc(p.x,p.y,p.size,0,Math.PI*2);
+
+        ctx.fill();
+
+        p.y -= p.speed;
+
+        if(p.y < -10){
+
+            p.y = canvas.height+10;
+            p.x = Math.random()*canvas.width;
+        }
+    });
+}
+
+function startGame(){
+
+    difficulty =
+    document.getElementById("difficulty").value;
+
+    document.getElementById("menu").style.display =
+    "none";
+
+    gameRunning = true;
+
+    createBackgroundParticles();
+
+    let obstacleTime;
+    let coinTime;
+
+    if(difficulty === "easy"){
+
+        obstacleTime = 1800;
+        coinTime = 2500;
+        speed = 6;
+    }
+
+    if(difficulty === "medium"){
+
+        obstacleTime = 1300;
+        coinTime = 1800;
+        speed = 8;
+    }
+
+    if(difficulty === "hard"){
+
+        obstacleTime = 900;
+        coinTime = 1200;
+        speed = 11;
+    }
+
+    obstacleInterval =
+    setInterval(createObstacle, obstacleTime);
+
+    coinInterval =
+    setInterval(createCoin, coinTime);
+
+    speedInterval = setInterval(()=>{
+
+        speed += 0.3;
+
+    },4000);
+
+    gameLoop();
+}
+
+function createObstacle(){
+
+    let lane = Math.floor(Math.random()*3);
+
+    obstacles.push({
+
+        x: lanes[lane],
+        y: -100,
+        width: 60,
+        height: 80,
+        color:"#111"
+    });
+}
+
+function createCoin(){
+
+    let lane = Math.floor(Math.random()*3);
+
+    coins.push({
+
+        x: lanes[lane] + 35,
+        y: -50,
+        radius:15
+    });
+}
+
+function drawPlayer(){
+
+    ctx.fillStyle = player.color;
+
+    ctx.fillRect(
+        player.x,
+        player.y,
+        player.width,
+        player.height
+    );
+}
+
+function updatePlayer(){
+
+    player.velocityY += player.gravity;
+
+    player.y += player.velocityY;
+
+    if(player.y >= ground - player.height){
+
+        player.y = ground - player.height;
+
+        player.velocityY = 0;
+
+        player.grounded = true;
+    }
+
+    player.x += (lanes[player.lane] - player.x)*0.2;
+}
+
+function jump(){
+
+    if(player.grounded){
+
+        player.velocityY = player.jumpPower;
+
+        player.grounded = false;
+    }
+}
+
+function drawObstacles(){
+
+    obstacles.forEach(o=>{
+
+        ctx.fillStyle = o.color;
+
+        ctx.fillRect(o.x,o.y,o.width,o.height);
+    });
+}
+
+function updateObstacles(){
+
+    obstacles.forEach((o,i)=>{
+
+        o.y += speed;
+
+        if(collide(player,o)){
+
+            endGame();
+        }
+
+        if(o.y > canvas.height){
+
+            obstacles.splice(i,1);
+
+            score += 10;
+        }
+    });
+}
+
+function drawCoins(){
+
+    coins.forEach(c=>{
+
+        ctx.beginPath();
+
+        ctx.arc(c.x,c.y,c.radius,0,Math.PI*2);
+
+        ctx.fillStyle = "gold";
+
+        ctx.fill();
+    });
+}
+
+function updateCoins(){
+
+    coins.forEach((c,i)=>{
+
+        c.y += speed;
+
+        if(circleRect(c,player)){
+
+            coins.splice(i,1);
+
+            coinCount++;
+
+            score += 50;
+
+            localStorage.setItem("coins",coinCount);
+        }
+
+        if(c.y > canvas.height){
+
+            coins.splice(i,1);
+        }
+    });
+}
+
+function collide(a,b){
+
+    return a.x < b.x + b.width &&
+           a.x + a.width > b.x &&
+           a.y < b.y + b.height &&
+           a.y + a.height > b.y;
+}
+
+function circleRect(c,r){
+
+    return c.x > r.x &&
+           c.x < r.x + r.width &&
+           c.y > r.y &&
+           c.y < r.y + r.height;
+}
+
+function gameLoop(){
+
+    if(!gameRunning) return;
+
+    if(difficulty === "easy"){
+        drawEasyBackground();
+    }
+
+    if(difficulty === "medium"){
+        drawMediumBackground();
+    }
+
+    if(difficulty === "hard"){
+        drawHardBackground();
+    }
+
+    updatePlayer();
+    drawPlayer();
+
+    updateObstacles();
+    drawObstacles();
+
+    updateCoins();
+    drawCoins();
+
+    document.getElementById("score").innerText = score;
+
+    document.getElementById("coins").innerText = coinCount;
+
+    document.getElementById("highScore").innerText =
+    highScore;
+
+    requestAnimationFrame(gameLoop);
+}
+
+function endGame(){
+
+    gameRunning = false;
+
+    clearInterval(obstacleInterval);
+    clearInterval(coinInterval);
+    clearInterval(speedInterval);
+
+    if(score > highScore){
+
+        highScore = score;
+
+        localStorage.setItem("highScore",highScore);
+    }
+
+    document.getElementById("gameOver").style.display =
+    "flex";
+
+    document.getElementById("finalScore").innerText =
+    `Pontuação: ${score}`;
+}
+
+function openShop(){
+
+    document.getElementById("shop").style.display =
+    "flex";
+
+    document.getElementById("shopCoins").innerText =
+    `Moedas: ${coinCount}`;
+}
+
+function closeShop(){
+
+    document.getElementById("shop").style.display =
+    "none";
+}
+
+function buySkin(color,price){
+
+    if(unlockedSkins.includes(color)){
+
+        player.color = color;
+
+        localStorage.setItem("skin",color);
+
+        alert("Skin equipada!");
+
+        return;
+    }
+
+    if(coinCount >= price){
+
+        coinCount -= price;
+
+        unlockedSkins.push(color);
+
+        player.color = color;
+
+        localStorage.setItem("skin",color);
+
+        localStorage.setItem(
+            "skins",
+            JSON.stringify(unlockedSkins)
+        );
+
+        localStorage.setItem("coins",coinCount);
+
+        alert("Skin comprada!");
+
+    }else{
+
+        alert("Moedas insuficientes!");
+    }
+}
+
+window.addEventListener("keydown",(e)=>{
+
+    if(e.code==="Space"){
+        jump();
+    }
+
+    if(e.code==="ArrowLeft" && player.lane>0){
+        player.lane--;
+    }
+
+    if(e.code==="ArrowRight" && player.lane<2){
+        player.lane++;
+    }
+});
+
+</script>
+</body>
+</html>
